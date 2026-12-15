@@ -1,0 +1,52 @@
+rules_version = '2';
+// Safety rules for Thakorji Model's online designs. A grown-up pastes this whole file
+// into Firebase → Firestore Database → Rules, then presses Publish (PUT-IT-ONLINE.md, Part 2, step 3).
+//
+// In plain words:
+// - You must be signed in to do anything.
+// - A design can be opened only by its people, or by anyone with the link if the owner turned the link on.
+// - Only the owner can delete a design or change its sharing.
+// - Friends can rename it and add themselves to it, but can't remove anyone or take it over.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function canEdit(id) {
+      let d = get(/databases/$(database)/documents/designs/$(id)).data;
+      return signedIn() && (request.auth.uid in d.memberIds || d.linkOn == true);
+    }
+
+    match /designs/{id} {
+      allow get: if signedIn() && (resource == null
+        || request.auth.uid in resource.data.memberIds || resource.data.linkOn == true);
+      allow list: if signedIn() && request.auth.uid in resource.data.memberIds;
+
+      allow create: if signedIn()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60;
+
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+
+      allow update: if signedIn() && request.resource.data.name is string && request.resource.data.name.size() <= 60 && (
+        (resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid)
+        || ((request.auth.uid in resource.data.memberIds || resource.data.linkOn == true)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt', 'memberIds', 'memberNames'])
+            && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+            && (request.resource.data.memberIds.size() == resource.data.memberIds.size()
+                || (request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+                    && request.auth.uid in request.resource.data.memberIds)))
+      );
+
+      // Each shape is its own small document.
+      match /objects/{oid} {
+        allow read, delete: if canEdit(id);
+        allow create, update: if canEdit(id)
+          && request.resource.data.d is string && request.resource.data.d.size() < 900000;
+      }
+      // Big photo shapes, packed small.
+      match /meshes/{mid} {
+        allow read, write: if canEdit(id);
+      }
+    }
+  }
+}

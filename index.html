@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Thakorji Model</title>
+<meta name="claude:search" content="A 3D design app for kids, like Tinkercad: drag basic shapes onto a build plate, resize, group, and cut holes. It also slices designs for 3D printers like Bambu Studio, turns pictures into raised shapes, has a chat helper that builds models, and a sunlight mode with real shadows. Light, dark, and saffron themes.">
+<meta name="theme-color" content="#c0392b">
+<meta name="description" content="Design 3D shapes, see them in sunlight, and make files for your 3D printer.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Thakorji">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.10.1/build/index.module.js",
+    "three-bvh-csg": "https://cdn.jsdelivr.net/npm/three-bvh-csg@0.0.19/build/index.module.js"
+  }
+}
+</script>
+</head>
+<body data-theme="light">
+
+<section id="home" hidden aria-label="My models">
+  <header class="home-bar">
+    <span class="logo" aria-hidden="true">◆</span>
+    <b>Thakorji Model</b>
+    <button id="home-account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg><span>Sign in</span></button>
+  </header>
+  <div class="home-page">
+    <h1>My models</h1>
+    <p id="home-hint" class="home-hint" aria-live="polite"></p>
+    <div id="home-grid" class="home-grid">
+      <button id="home-new" class="home-new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><b>New model</b></button>
+    </div>
+  </div>
+</section>
+
+<header id="topbar">
+  <div class="brand">
+    <button id="home-btn" class="home-btn" title="All my models" aria-label="All my models"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
+    <span class="app-name">Thakorji Model</span>
+  </div>
+  <input id="design-name" class="design-name" value="" aria-label="Model name" maxlength="60">
+  <div class="mode-tabs" role="tablist" aria-label="Screen">
+    <button role="tab" data-mode="design" aria-selected="true" class="on">Design</button>
+    <button role="tab" data-mode="slice" aria-selected="false">Slice &amp; Print</button>
+  </div>
+
+  <nav id="toolbar" aria-label="Tools">
+    <button data-cmd="copy" title="Copy (Ctrl+C)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
+    <button data-cmd="paste" title="Paste (Ctrl+V)"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2"/></svg></button>
+    <button data-cmd="duplicate" title="Duplicate and repeat (Ctrl+D)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="10" height="10" rx="1"/><rect x="10" y="10" width="10" height="10" rx="1"/></svg></button>
+    <button data-cmd="delete" title="Delete (Delete)" class="danger"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+    <span class="sep"></span>
+    <button data-cmd="undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button data-cmd="redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    <span class="sep"></span>
+    <button data-cmd="hide" title="Hide selected (Ctrl+H)"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/></svg></button>
+    <button data-cmd="showAll" title="Show all (Ctrl+Shift+H)"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <span class="sep"></span>
+    <button data-cmd="group" title="Group (Ctrl+G)"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="10" height="10"/><circle cx="15" cy="15" r="6"/></svg></button>
+    <button data-cmd="ungroup" title="Ungroup (Ctrl+Shift+G)"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="9" height="9"/><circle cx="17" cy="17" r="5"/></svg></button>
+    <button data-cmd="align" title="Align (L)"><svg viewBox="0 0 24 24"><path d="M4 3v18"/><rect x="7" y="5" width="12" height="5"/><rect x="7" y="14" width="7" height="5"/></svg></button>
+    <button data-cmd="mirror" title="Mirror (M)"><svg viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 6L3 18h6zM15 6l6 12h-6z"/></svg></button>
+    <span class="sep"></span>
+    <button data-cmd="workplane" title="Workplane: build on the side of a shape (W)"><svg viewBox="0 0 24 24"><path d="M3 16l9-5 9 5-9 5z"/><path d="M7 14V6l10-3v8"/></svg></button>
+    <button data-cmd="ruler" title="Ruler: measure distances (R)"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
+    <span class="sep"></span>
+    <button data-cmd="picture" title="Picture to 3D: turn a picture or photo into a shape"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg></button>
+    <button data-cmd="chat" title="Chat: ask the helper to build something"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></button>
+    <button data-cmd="sun" title="Sunlight: see real shadows"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+  </nav>
+
+  <div class="top-right">
+    <label class="theme-pick">
+      <span class="sr">Look</span>
+      <select id="theme-select" aria-label="Look">
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+        <option value="saffron">Warm Indian Saffron</option>
+      </select>
+    </label>
+    <button id="online-btn" class="ghost online-btn" title="Online: save this model online and share it" aria-label="Online"><svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18z"/></svg><span id="online-status" class="online-status" hidden></span></button>
+    <button id="install-btn" class="export-btn install-btn" hidden title="Install Thakorji Model as an app on this device">Install</button>
+    <button id="export-btn" class="export-btn" title="Save the design as an STL file (the selected shapes, or everything)">Export</button>
+    <button id="help-btn" class="ghost" title="How to use">?</button>
+  </div>
+</header>
+
+<main id="workspace">
+  <section id="viewport" aria-label="3D build area">
+    <div id="viewcube-wrap">
+      <canvas id="viewcube" width="110" height="110" aria-label="View cube: click a side to look from there"></canvas>
+      <div class="view-buttons">
+        <button data-view="home" title="Home view"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg></button>
+        <button data-view="fit" title="Fit all shapes in view (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <button data-view="zoomIn" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button data-view="zoomOut" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button data-view="ortho" title="Switch between flat view and depth view"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg></button>
+      </div>
+    </div>
+
+    <aside id="inspector" hidden aria-label="Shape settings">
+      <div class="insp-head">
+        <span id="insp-title">Shape</span>
+        <div class="insp-icons">
+          <button id="insp-lock" title="Lock (Ctrl+L)" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+          <button id="insp-hide" title="Hide (Ctrl+H)"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/></svg></button>
+          <button id="insp-collapse" title="Shrink this panel">–</button>
+        </div>
+      </div>
+      <div class="insp-body">
+        <div class="solid-hole">
+          <button id="insp-solid" class="sh-btn"><span class="swatch" id="insp-swatch"></span>Solid</button>
+          <button id="insp-hole" class="sh-btn"><span class="swatch hole-swatch"></span>Hole</button>
+        </div>
+        <div id="insp-colors" class="color-row"></div>
+        <div id="insp-params"></div>
+      </div>
+    </aside>
+
+    <div id="dim-layer" aria-hidden="false"></div>
+    <div id="select-rect" hidden></div>
+    <div id="drag-label" class="dim readonly" hidden></div>
+
+    <div id="bottom-right">
+      <label>Units
+        <select id="units-select">
+          <option value="mm">Millimeters</option>
+          <option value="in">Inches</option>
+        </select>
+      </label>
+      <label>Snap grid
+        <select id="snap-select"></select>
+      </label>
+    </div>
+    <aside id="sun-panel" hidden aria-label="Sunlight">
+      <div class="insp-head"><span>☀ Sunlight</span><button id="sun-close" class="ghost" title="Turn sunlight off" aria-label="Turn sunlight off">✕</button></div>
+      <div class="sun-body">
+        <div class="mode-tabs sun-tabs" role="tablist">
+          <button role="tab" data-how="sliders">Sliders</button>
+          <button role="tab" data-how="real">Real place &amp; time</button>
+        </div>
+        <div id="sun-sliders">
+          <label class="sp-row sp-col"><span>Sun direction: <b id="sun-az-val"></b></span><input id="sun-az" type="range" min="0" max="359" step="1"></label>
+          <label class="sp-row sp-col"><span>Sun height: <b id="sun-el-val"></b></span><input id="sun-el" type="range" min="0" max="90" step="1"></label>
+        </div>
+        <div id="sun-real" hidden>
+          <label class="sp-row sp-col"><span>City</span><select id="sun-city"></select></label>
+          <div class="sun-find-row"><input id="sun-find" type="text" placeholder="Find another town" aria-label="Find another town" maxlength="80"><button id="sun-find-btn" class="sp-reset">Find</button></div>
+          <div id="sun-found"></div>
+          <div class="sun-date-row"><label class="sp-row"><span>Date</span><input id="sun-date" type="date"></label><button id="sun-now" class="sp-reset">Now</button></div>
+          <label class="sp-row sp-col"><span>Time: <b id="sun-time-val"></b></span><input id="sun-time" type="range" min="0" max="1435" step="5"></label>
+        </div>
+        <p id="sun-info" class="sp-note"></p>
+        <p class="sp-hint">The <b>N</b> on the build plate points north.</p>
+      </div>
+    </aside>
+    <aside id="ai-panel" hidden aria-label="Helper">
+      <div class="insp-head">
+        <div class="mode-tabs ai-tabs" role="tablist">
+          <button role="tab" data-ai-tab="chat">Chat</button>
+          <button role="tab" data-ai-tab="picture">Picture</button>
+          <button role="tab" data-ai-tab="photo">Photo (AI)</button>
+        </div>
+        <span class="insp-icons">
+          <button data-ai-settings title="AI settings (for grown-ups)" aria-label="AI settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></button>
+          <button id="ai-close" title="Close" aria-label="Close">✕</button>
+        </span>
+      </div>
+      <div id="ai-chat" class="ai-body">
+        <div id="chat-log" aria-live="polite"></div>
+        <form id="chat-form" autocomplete="off">
+          <input id="chat-input" type="text" maxlength="300" placeholder="What should I build?" aria-label="Message to the helper">
+          <button id="chat-send" class="primary" type="submit">Send</button>
+        </form>
+      </div>
+      <div id="ai-picture" class="ai-body" hidden>
+        <p class="sp-hint">Turns a flat picture into a raised shape, like a cookie cutter. Simple pictures with bold dark shapes work best: logos, drawings, and outlines. No internet needed.</p>
+        <button id="pic-choose" class="sp-secondary">Choose a picture…</button>
+        <input id="pic-file" type="file" accept="image/*" hidden>
+        <div id="pic-controls" hidden>
+          <canvas id="pic-canvas" width="260" height="160" aria-label="What will stick up"></canvas>
+          <label class="sp-row sp-col"><span>Which parts stick up: <b id="pic-cut-val"></b></span><input id="pic-cut" type="range" min="1" max="254" step="1"></label>
+          <label class="sp-row"><span>Swap (raise the light parts)</span><input id="pic-invert" type="checkbox"></label>
+          <label class="sp-row"><span>Size (longest side)</span><span class="sp-in"><input id="pic-size" type="number" min="5" max="200" step="1" value="40"><em>mm</em></span></label>
+          <label class="sp-row"><span>Thickness</span><span class="sp-in"><input id="pic-thick" type="number" min="0.4" max="50" step="0.2" value="4"><em>mm</em></span></label>
+          <p id="pic-info" class="sp-hint"></p>
+          <button id="pic-add" class="primary sp-big">Add to my design</button>
+        </div>
+      </div>
+      <div id="ai-photo" class="ai-body" hidden>
+        <p class="sp-hint">The AI guesses the whole 3D shape from one photo. Use a photo of one <b>thing</b> (a toy, a mug, a statue) on a plain background. Please don't use photos of people.</p>
+        <p class="sp-note">Your photo is sent to a free AI service on the internet (Hugging Face) to build the shape.</p>
+        <button id="photo-choose" class="sp-secondary">Choose a photo…</button>
+        <input id="photo-file" type="file" accept="image/*" hidden>
+        <img id="photo-thumb" alt="Your photo" hidden>
+        <button id="photo-make" class="primary sp-big" disabled>Make 3D shape</button>
+        <p id="photo-status" class="sp-hint" aria-live="polite"></p>
+        <div id="photo-actions" class="chat-actions" hidden><button id="photo-add" class="primary">Add</button><button id="photo-again" class="chip">Try again</button></div>
+      </div>
+    </aside>
+    <div id="layer-bar" hidden>
+      <div id="layer-label"></div>
+      <input id="layer-slider" type="range" min="1" max="1" step="1" value="1" aria-label="Layer to show">
+      <div id="layer-legend"></div>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </section>
+
+  <aside id="slice-panel" aria-label="Slicing settings" hidden>
+    <div class="panel-head"><h2>Slice &amp; Print</h2></div>
+    <div class="sp-body"></div>
+    <div class="sp-foot">
+      <p id="sp-status" class="sp-hint"></p>
+      <button id="sp-slice" class="primary sp-big">Slice</button>
+      <div id="sp-result" hidden>
+        <div id="sp-stats"></div>
+        <button id="sp-save-gcode" class="primary sp-big">Save print file (.gcode)</button>
+        <p id="sp-bambu-note" class="sp-note" hidden>Bambu Lab printers only print files made by Bambu Studio. Press <b>Save design (.stl)</b>, open that file in Bambu Studio, and print from there. The preview here still shows how it will be built.</p>
+        <p class="sp-note">Tip: watch the first few layers of a new print, in case something needs a small fix.</p>
+      </div>
+      <button id="sp-save-stl" class="sp-secondary">Save design (.stl)</button>
+    </div>
+  </aside>
+
+  <aside id="shapes-panel" aria-label="Shapes">
+    <div class="panel-head">
+      <h2>Basic Shapes</h2>
+      <button id="shapes-toggle" class="ghost" title="Show or hide shapes" aria-expanded="true">▾</button>
+    </div>
+    <p class="panel-hint">Drag a shape onto the build area, or tap it.</p>
+    <div id="shape-grid"></div>
+  </aside>
+</main>
+
+<dialog id="ai-settings">
+  <h2>AI settings <small>(for grown-ups)</small></h2>
+  <h3>Chat helper: Google Gemini (free, optional)</h3>
+  <p class="sp-hint">The chat already works with no account, using free AI helpers. A Gemini key is optional: it adds Google's safety filter and is often faster and steadier.</p>
+  <ol class="ais-steps">
+    <li>Go to <b>aistudio.google.com/apikey</b> and sign in with a Google account.</li>
+    <li>Press <b>Create API key</b>. The free plan needs no credit card.</li>
+    <li>Paste the key here and press <b>Check</b>.</li>
+  </ol>
+  <div class="ais-row"><input id="ais-gemini" type="password" autocomplete="off" spellcheck="false" placeholder="Gemini key" aria-label="Gemini key"><button id="ais-check" class="sp-reset">Check</button></div>
+  <p id="ais-result" class="sp-hint" aria-live="polite"></p>
+  <h3>Photo to 3D: Hugging Face (free, optional)</h3>
+  <p class="sp-hint">Works without an account. A free token gives more turns each day: <b>huggingface.co/settings/tokens</b> → <b>New token</b> → type <b>Read</b>.</p>
+  <div class="ais-row"><input id="ais-hf" type="password" autocomplete="off" spellcheck="false" placeholder="Hugging Face token (optional)" aria-label="Hugging Face token"></div>
+  <label class="sp-row"><span>Show what I typed</span><input id="ais-show" type="checkbox"></label>
+  <p class="sp-note">Keys are saved only on this device. Free AI plans may use what you send to improve their AI, so don't type private information or send photos of people.</p>
+  <div class="ais-buttons"><button id="ais-clear" class="sp-reset">Remove keys</button><span></span><form method="dialog"><button class="sp-reset">Cancel</button></form><button id="ais-save" class="primary">Save</button></div>
+</dialog>
+
+<dialog id="online-dialog">
+  <h2>Online</h2>
+  <div id="on-off" hidden>
+    <p>Online saving isn't turned on yet. A grown-up can turn it on for free. The steps are in the file <b>PUT-IT-ONLINE.md</b>, Part 2.</p>
+    <p class="sp-hint">Until then, your models are saved on this device.</p>
+  </div>
+  <p id="on-loading" class="sp-hint" hidden>Connecting…</p>
+  <p id="on-problem" class="sp-hint err" hidden></p>
+  <div id="on-signin" hidden>
+    <p id="on-signin-why" class="on-why" hidden>Someone shared a model with you. Sign in to open it and build together.</p>
+    <p class="sp-hint">Sign in to save models online, open them on your other devices, and build together with friends. <b>Ask an adult before making an account.</b></p>
+    <button id="on-google" class="sp-reset on-wide">Sign in with Google</button>
+    <div class="on-or"><span>or use an email</span></div>
+    <form id="on-email-form" class="on-form">
+      <div class="on-tabs"><button type="button" data-on-mode="in" class="on">Sign in</button><button type="button" data-on-mode="up">Make an account</button></div>
+      <label id="on-nick-row" hidden><span>Nickname <small>(friends see this, so not your full name)</small></span><input id="on-nick" maxlength="20" autocomplete="nickname"></label>
+      <label><span>Email</span><input id="on-email" type="email" autocomplete="email" required></label>
+      <label id="on-pass-row"><span>Password <small>(at least 6)</small></span><input id="on-pass" type="password" minlength="6" autocomplete="current-password" required></label>
+      <div class="ais-buttons"><button type="button" id="on-forgot" class="on-link-btn">Forgot password?</button><span></span><button id="on-submit" class="primary">Sign in</button></div>
+    </form>
+  </div>
+  <div id="on-account" hidden>
+    <div class="on-me"><span>Signed in as <b id="on-name"></b></span><button id="on-signout" class="sp-reset">Sign out</button></div>
+    <h3 id="on-this-head">This model</h3>
+    <div id="on-this-local" class="on-this">
+      <p class="sp-hint">"<span class="on-dname"></span>" is only on this device.</p>
+      <button id="on-save" class="primary">Save online</button>
+    </div>
+    <div id="on-this-online" class="on-this" hidden>
+      <p class="sp-hint">"<span class="on-dname"></span>" is online. <span id="on-sync-word"></span></p>
+      <label class="sp-row"><span>Anyone with the link can build on it</span><input id="on-link" type="checkbox"></label>
+      <div class="ais-row"><input id="on-link-url" readonly aria-label="Sharing link"><button id="on-copy" class="sp-reset">Copy link</button></div>
+      <p id="on-link-note" class="sp-hint"></p>
+      <p class="sp-hint">People: <span id="on-people"></span></p>
+    </div>
+  </div>
+  <p id="on-msg" class="sp-hint" aria-live="polite"></p>
+  <form method="dialog" class="on-close"><button class="primary">Close</button></form>
+</dialog>
+
+<dialog id="on-choice">
+  <p id="on-choice-text"></p>
+  <div id="on-choice-buttons" class="ais-buttons"></div>
+</dialog>
+
+<dialog id="rename-dialog">
+  <form id="rename-form">
+    <h2>Rename</h2>
+    <div class="ais-row"><input id="rename-input" maxlength="60" aria-label="New name" autocomplete="off"></div>
+    <div class="ais-buttons"><span></span><button type="button" id="rename-cancel" class="sp-reset">Cancel</button><button class="primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="help-dialog">
+  <h2>How to use Thakorji Model</h2>
+  <div class="help-cols">
+    <div>
+      <h3>Moving your view</h3>
+      <ul>
+        <li><b>Spin around:</b> hold the <b>right</b> mouse button and drag</li>
+        <li><b>Slide the view:</b> hold <b>Shift + right</b> button, or the <b>middle</b> button, and drag</li>
+        <li><b>No right button?</b> Hold <b>Ctrl</b> (or <b>Cmd</b> on a Mac) and left-drag to spin. Add <b>Shift</b> to slide</li>
+        <li><b>Zoom:</b> roll the mouse wheel</li>
+        <li><b>Touch:</b> one finger spins, two fingers slide and pinch to zoom</li>
+        <li><b>View cube:</b> click a side to look from there</li>
+      </ul>
+      <h3>Shapes</h3>
+      <ul>
+        <li><b>Add:</b> drag a shape from the right side, or tap it</li>
+        <li><b>Select:</b> click it. <b>Shift+click</b> picks more than one</li>
+        <li><b>Select many:</b> left-drag a box around them</li>
+        <li><b>Move:</b> drag it. Hold <b>Alt</b> while dragging to make a copy</li>
+        <li><b>Resize:</b> drag the white squares. Hold <b>Shift</b> to keep its shape</li>
+        <li><b>Rotate:</b> drag the curved arrows</li>
+        <li><b>Lift:</b> drag the black cone on top</li>
+        <li><b>Workplane:</b> press W, then click any side of a shape to build on it. Press W and click empty space to go back</li>
+        <li><b>Ruler:</b> press R, then click where it starts. Select a shape to see distances, and type a number to move it</li>
+        <li><b>Picture to 3D:</b> press the picture button. Turn a drawing into a raised shape, or (with the AI) a photo into a 3D shape</li>
+        <li><b>Chat:</b> press the chat button and ask for something to build. You get a preview first, then Add or Try again</li>
+        <li><b>Sunlight:</b> press the sun button to see real shadows. Use the sliders, or pick a city, date, and time</li>
+        <li><b>Online:</b> press the cloud button to sign in, save models online, open them on other devices, and share a link so everyone builds on the same model</li>
+        <li><b>All my models:</b> press the four-squares button at the top left to go to the homepage. Your model saves by itself</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Keyboard</h3>
+      <ul class="keys">
+        <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo</li>
+        <li><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd> copy / paste</li>
+        <li><kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate (and repeat)</li>
+        <li><kbd>Delete</kbd> delete</li>
+        <li><kbd>Arrows</kbd> nudge · <kbd>Shift</kbd> ×10</li>
+        <li><kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> lift up/down</li>
+        <li><kbd>Ctrl</kbd>+<kbd>G</kbd> group · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> ungroup</li>
+        <li><kbd>H</kbd> make hole · <kbd>S</kbd> make solid</li>
+        <li><kbd>L</kbd> align · <kbd>M</kbd> mirror</li>
+        <li><kbd>W</kbd> workplane · <kbd>R</kbd> ruler</li>
+        <li><kbd>D</kbd> drop to the build plate</li>
+        <li><kbd>F</kbd> fit view · <kbd>Ctrl</kbd>+<kbd>A</kbd> select all</li>
+        <li><kbd>Ctrl</kbd>+<kbd>H</kbd> hide · <kbd>Ctrl</kbd>+<kbd>L</kbd> lock</li>
+        <li><kbd>Esc</kbd> deselect / leave a tool</li>
+      </ul>
+    </div>
+  </div>
+  <section id="install-help" class="install-help">
+    <h3>Install this app</h3>
+    <p id="install-installed" hidden>✅ Thakorji Model is installed on this device. Find it with your other apps.</p>
+    <div id="install-ready" hidden><p>This device can install Thakorji Model like a normal app. It also works with no internet.</p><button id="install-btn-2" class="primary">Install the app</button></div>
+    <p id="install-ios" hidden>On iPhone or iPad: open this page in <b>Safari</b>, tap the <b>Share</b> button (the square with an arrow), then tap <b>Add to Home Screen</b>.</p>
+    <p id="install-mac-safari" hidden>In Safari on a Mac: open the <b>File</b> menu and choose <b>Add to Dock</b>.</p>
+    <p id="install-other" hidden>To install, open this page in <b>Chrome</b> or <b>Edge</b> and look for the <b>Install</b> button. (Some browsers, like Firefox, can't install apps.)</p>
+  </section>
+  <form method="dialog"><button class="primary">Got it</button></form>
+</dialog>
+
+<div id="loading">Loading the build area…</div>
+<noscript>Thakorji Model needs JavaScript turned on.</noscript>
+<script type="module" src="js/main.js"></script>
+<script>
+  // If the 3D parts can't download, say so instead of loading forever.
+  setTimeout(function () {
+    var el = document.getElementById('loading');
+    if (el && !el.classList.contains('gone') && !el.classList.contains('error')) {
+      el.classList.add('error');
+      el.textContent = 'Still loading… Thakorji Model needs the internet the first time it opens. Check your connection, then reload.';
+    }
+  }, 20000);
+</script>
+</body>
+</html>
