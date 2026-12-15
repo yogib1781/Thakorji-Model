@@ -11,4 +11,11 @@
 //   messagingSenderId: "123456789",
 //   appId: "1:123456789:web:abc123"
 // };
-export const FIREBASE_CONFIG = null;
+export const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAvYAMm57h1kFN87jjIQMTExaHMXfdxC6E",
+  authDomain: "thakorji-model.firebaseapp.com",
+  projectId: "thakorji-model",
+  storageBucket: "thakorji-model.firebasestorage.app",
+  messagingSenderId: "218919309725",
+  appId: "1:218919309725:web:eccddcce37d696e7f51f74"
+};
