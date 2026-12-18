@@ -2,7 +2,7 @@
 // It keeps copies of every file the app needs, so the installed app still opens with no internet.
 // Our own files: always try the internet first (so you get the newest version), and use the saved copy if offline.
 // Library files from the CDN never change (their address includes the version), so the saved copy is used first.
-const VERSION = 'v5';
+const VERSION = 'v9';
 const SHELL = `thakorji-shell-${VERSION}`;
 const FIREBASE_LIB = 'https://www.gstatic.com/firebasejs/'; // the online-saving library, kept after its first use
 const LIBS = 'thakorji-libs-v1';
@@ -13,6 +13,7 @@ const SHELL_FILES = [
   './js/printers.js', './js/slice-ui.js', './js/slicer-worker.js', './js/sun.js',
   './js/imagetrace.js', './js/meshstore.js', './js/ai.js', './js/ai-ui.js',
   './js/online-config.js', './js/cloud.js', './js/online-ui.js', './js/linkpage.js', './js/library.js', './js/home.js',
+  './js/sculpt.js', './js/cutout.js', './js/carve.js', './js/photos.js', './js/phototalk.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png', './icons/favicon-32.png',
 ];

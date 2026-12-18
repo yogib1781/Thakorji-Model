@@ -857,12 +857,32 @@ export class Editor {
       o.pos = V(...o.pos).applyQuaternion(q).add(center).toArray();
       o.quat = q.clone().multiply(new THREE.Quaternion(...o.quat)).toArray();
     }
+    if (group && objs.length > 1) objs = this.cutHoles(objs);
     state.objects.push(...objs);
     this.setMode('normal');
     M.setSelection(objs.map(o => o.id));
     this.syncMeshes();
     M.commit();
-    if (group && objs.length > 1) this.group();
+  }
+  // Cut the holes out of the shapes they touch. Shapes of one color become one group, so every color stays.
+  cutHoles(objs) {
+    const box = o => M.selectionBox([o]);
+    const holes = objs.filter(o => o.hole).map(o => ({ o, box: box(o) })), teams = new Map(), out = [];
+    for (const o of objs) {
+      if (o.hole) continue;
+      if (holes.some(h => h.box.intersectsBox(box(o)))) teams.set(o.color, [...(teams.get(o.color) || []), o]);
+      else out.push(o);
+    }
+    for (const team of teams.values()) {
+      const near = holes.filter(h => team.some(o => h.box.intersectsBox(box(o)))).map(h => h.o);
+      const grp = this.makeGroup([...team, ...near]);
+      try { M.geometryOf(grp); out.push(grp); } catch (err) {
+        console.error(err);
+        this.ui.toast("One of the holes couldn't be cut out, so I left it off.");
+        out.push(...team);
+      }
+    }
+    return out;
   }
   viewCenterPoint() {
     const q = this.wp.q, local = this.vp.controls.target.clone().sub(this.wp.origin).applyQuaternion(q.clone().invert());
@@ -967,26 +987,31 @@ export class Editor {
     }
   }
 
+  // Several shapes -> one group shape (not in the design yet).
+  makeGroup(sel) {
+    const c = M.selectionBox(sel).getCenter(V());
+    const toLocal = new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z);
+    const children = sel.map(o => {
+      const child = JSON.parse(JSON.stringify(o));
+      M.setObjMatrix(child, toLocal.clone().multiply(M.objMatrix(o)));
+      child.hidden = false; child.locked = false;
+      return child;
+    });
+    const firstSolid = sel.find(o => !o.hole);
+    return {
+      id: M.newId(), type: 'group', name: 'Group', color: firstSolid ? firstSolid.color : '#888888',
+      hole: !firstSolid, pos: c.toArray(), quat: [0, 0, 0, 1], scale: [1, 1, 1], params: {}, children,
+      locked: false, hidden: false,
+    };
+  }
   group() {
     const sel = M.selectedObjects();
     if (sel.length < 2) { this.ui.toast('Select two or more shapes to group them.'); return; }
     if (!this.requireUnlocked(sel, 'be grouped')) return;
     this.ui.toast('Joining shapes…');
     setTimeout(() => {
-      const c = M.selectionBox(sel).getCenter(V());
-      const toLocal = new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z);
-      const children = sel.map(o => {
-        const child = JSON.parse(JSON.stringify(o));
-        M.setObjMatrix(child, toLocal.clone().multiply(M.objMatrix(o)));
-        child.hidden = false; child.locked = false;
-        return child;
-      });
+      const grp = this.makeGroup(sel);
       const firstSolid = sel.find(o => !o.hole);
-      const grp = {
-        id: M.newId(), type: 'group', name: 'Group', color: firstSolid ? firstSolid.color : '#888888',
-        hole: !firstSolid, pos: c.toArray(), quat: [0, 0, 0, 1], scale: [1, 1, 1], params: {}, children,
-        locked: false, hidden: false,
-      };
       try {
         M.geometryOf(grp); // build it now so problems show up right away
       } catch (err) {

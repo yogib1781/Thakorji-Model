@@ -246,18 +246,31 @@ function putAway() {
 }
 function setScreen(mode) {
   const slicing = mode === 'slice';
+  if (mode === 'photo') { // the photo talker works on the Design screen, so you see the shape while you talk
+    if (slicer.active) setScreen('design');
+    sun.exit();
+    aiPanel.open('photo');
+    return;
+  }
+  if (mode === 'design' && aiPanel.isOpen && aiPanel.tab === 'photo') aiPanel.close();
   if (slicing === slicer.active) return;
-  document.querySelectorAll('.mode-tabs button').forEach(b => {
-    const on = b.dataset.mode === mode;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-selected', String(on));
-  });
   document.body.classList.toggle('slicing', slicing);
   if (slicing) { sun.exit(); aiPanel.close(); }
   if (slicing) slicer.enter(); else slicer.exit();
+  markScreen();
+}
+// Light up the top tab for what's open now.
+function markScreen() {
+  const now = document.body.classList.contains('slicing') ? 'slice' : aiPanel.isOpen && aiPanel.tab === 'photo' ? 'photo' : 'design';
+  document.querySelectorAll('.mode-tabs [data-mode]').forEach(b => {
+    const on = b.dataset.mode === now;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
 }
 function wireModes() {
-  document.querySelectorAll('.mode-tabs button').forEach(b => b.addEventListener('click', () => setScreen(b.dataset.mode)));
+  aiPanel.onView = markScreen;
+  document.querySelectorAll('.mode-tabs [data-mode]').forEach(b => b.addEventListener('click', () => setScreen(b.dataset.mode)));
   $('#export-btn').addEventListener('click', () => slicer.saveSTL());
 }
 

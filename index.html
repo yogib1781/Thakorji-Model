@@ -51,7 +51,8 @@
   <input id="design-name" class="design-name" value="" aria-label="Model name" maxlength="60">
   <div class="mode-tabs" role="tablist" aria-label="Screen">
     <button role="tab" data-mode="design" aria-selected="true" class="on">Design</button>
-    <button role="tab" data-mode="slice" aria-selected="false">Slice &amp; Print</button>
+    <button role="tab" data-mode="slice" aria-selected="false">Slice<span class="wide-only"> &amp; Print</span></button>
+    <button role="tab" data-mode="photo" aria-selected="false" title="Turn a photo into a 3D shape, and talk to it">Photo<span class="wide-only"> to 3D</span></button>
   </div>
 
   <nav id="toolbar" aria-label="Tools">
@@ -178,7 +179,7 @@
       </div>
       <div id="ai-chat" class="ai-body">
         <div id="chat-log" aria-live="polite"></div>
-        <form id="chat-form" autocomplete="off">
+        <form id="chat-form" class="talk-form" autocomplete="off">
           <input id="chat-input" type="text" maxlength="300" placeholder="What should I build?" aria-label="Message to the helper">
           <button id="chat-send" class="primary" type="submit">Send</button>
         </form>
@@ -198,14 +199,22 @@
         </div>
       </div>
       <div id="ai-photo" class="ai-body" hidden>
-        <p class="sp-hint">The AI guesses the whole 3D shape from one photo. Use a photo of one <b>thing</b> (a toy, a mug, a statue) on a plain background. Please don't use photos of people.</p>
-        <p class="sp-note">Your photo is sent to a free AI service on the internet (Hugging Face) to build the shape.</p>
-        <button id="photo-choose" class="sp-secondary">Choose a photo…</button>
-        <input id="photo-file" type="file" accept="image/*" hidden>
-        <img id="photo-thumb" alt="Your photo" hidden>
-        <button id="photo-make" class="primary sp-big" disabled>Make 3D shape</button>
-        <p id="photo-status" class="sp-hint" aria-live="polite"></p>
-        <div id="photo-actions" class="chat-actions" hidden><button id="photo-add" class="primary">Add</button><button id="photo-again" class="chip">Try again</button></div>
+        <div id="photo-scroll">
+          <p class="sp-hint photo-intro">The AI guesses the whole 3D shape from one photo. It finds the <b>main item</b> and leaves out the rest. Then you can talk to it to change things. Use a photo of a thing, like a toy, a mug, or a statue. Please don't use photos of people.</p>
+          <p class="sp-note photo-intro">Your photo and what you say go to free AI services on the internet, so don't share private things like your name or address.</p>
+          <button id="photo-choose" class="sp-secondary">Choose a photo…</button>
+          <input id="photo-file" type="file" accept="image/*" hidden>
+          <img id="photo-thumb" alt="Your photo" hidden>
+          <button id="photo-make" class="primary sp-big" disabled>Make 3D shape</button>
+          <div id="photo-log" aria-live="polite"></div>
+          <p id="photo-status" class="sp-hint" aria-live="polite"></p>
+          <div id="photo-actions" class="chat-actions" hidden><button id="photo-add" class="primary">Add</button><button id="photo-again" class="chip">Try again</button></div>
+        </div>
+        <form id="photo-form" class="talk-form" autocomplete="off">
+          <button id="photo-mic" type="button" hidden aria-pressed="false" title="Say it instead of typing" aria-label="Say it instead of typing"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <input id="photo-input" type="text" maxlength="300" placeholder="Tell me what you want…" aria-label="Tell the photo helper what you want">
+          <button id="photo-send" class="primary" type="submit">Send</button>
+        </form>
       </div>
     </aside>
     <div id="layer-bar" hidden>
@@ -338,7 +347,8 @@
         <li><b>Lift:</b> drag the black cone on top</li>
         <li><b>Workplane:</b> press W, then click any side of a shape to build on it. Press W and click empty space to go back</li>
         <li><b>Ruler:</b> press R, then click where it starts. Select a shape to see distances, and type a number to move it</li>
-        <li><b>Picture to 3D:</b> press the picture button. Turn a drawing into a raised shape, or (with the AI) a photo into a 3D shape</li>
+        <li><b>Photo to 3D:</b> press <b>Photo to 3D</b> at the top (just <b>Photo</b> on a phone). Choose a photo, and the AI makes it 3D. Then tell it what to change, like "make it blue"</li>
+        <li><b>Picture to 3D:</b> press the picture button to turn a drawing into a raised shape</li>
         <li><b>Chat:</b> press the chat button and ask for something to build. You get a preview first, then Add or Try again</li>
         <li><b>Sunlight:</b> press the sun button to see real shadows. Use the sliders, or pick a city, date, and time</li>
         <li><b>Online:</b> press the cloud button to sign in, save models online, open them on other devices, and share a link so everyone builds on the same model</li>

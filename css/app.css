@@ -248,7 +248,11 @@ body.ai-open #inspector { right: 350px; }
 .ai-tabs button { flex: 1; padding: 5px 6px; font-size: 13px; }
 .ai-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .ai-body.drag { outline: 3px dashed var(--accent-edge); outline-offset: -6px; }
-#ai-chat { padding: 0; }
+#ai-chat, #ai-photo { padding: 0; }
+#photo-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+#photo-scroll > * { flex: none; }
+#photo-log { display: flex; flex-direction: column; gap: 8px; }
+#photo-log:empty, #ai-photo.has-photo .photo-intro { display: none; }
 #chat-log { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .chat-msg { max-width: 88%; padding: 8px 10px; border-radius: 12px; line-height: 1.45; font-size: 14px; overflow-wrap: anywhere; }
 .chat-msg.me { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 4px; }
@@ -262,9 +266,14 @@ body.ai-open #inspector { right: 350px; }
 .chat-done { margin-top: 6px; font-weight: 600; color: var(--accent-edge); }
 .chip { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 999px; padding: 5px 12px; cursor: pointer; font: inherit; font-size: 13px; }
 .chip:hover { border-color: var(--accent-edge); }
-#chat-form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--border); }
-#chat-input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; -webkit-user-select: text; user-select: text; }
-#chat-form .primary { float: none; margin: 0; }
+form.talk-form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--border); }
+#chat-input, #photo-input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; -webkit-user-select: text; user-select: text; }
+form.talk-form .primary:disabled { opacity: .6; cursor: progress; }
+form.talk-form .primary { float: none; margin: 0; }
+#photo-mic { flex: none; width: 38px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+#photo-mic[hidden] { display: none; }
+#photo-mic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#photo-mic.on { background: var(--accent); color: var(--accent-text); }
 #pic-canvas { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 #photo-thumb { max-width: 100%; max-height: 160px; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); align-self: center; }
 #photo-status.err { color: var(--danger); font-weight: 600; }
@@ -413,14 +422,26 @@ body.at-home #toast { position: fixed; z-index: 40; }
 @media (max-width: 760px) {
   #topbar { column-gap: 4px; padding: 4px 6px; }
   .home-btn { width: 28px; }
+  .wide-only { display: none; }
   .mode-tabs button { padding: 4px 5px; }
   .top-right { gap: 4px; }
   .top-right select { max-width: 58px; padding-left: 4px; padding-right: 0; }
   #export-btn { padding: 5px 6px; font-size: 12px; }
+  #online-btn, #help-btn { width: 28px; padding: 0; }
 }
 @media (max-width: 374px) {
   #topbar { column-gap: 2px; }
   .top-right { gap: 3px; }
   .top-right select { max-width: 50px; }
-  #online-btn, #help-btn { width: 28px; padding: 0; }
 }
+/* photos the chat found */
+.chat-msg:has(.chat-photos) { width: 100%; max-width: 100%; box-sizing: border-box; }
+.chat-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.chat-photos figure { margin: 0; min-width: 0; }
+.chat-photos button { display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 2px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--panel); cursor: pointer; }
+.chat-photos button:hover, .chat-photos button:focus-visible { border-color: var(--accent-edge); }
+.chat-photos button:disabled { opacity: .6; cursor: default; }
+.chat-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chat-photos figcaption { margin-top: 3px; font-size: 11px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+.chat-photos figcaption b { color: var(--text); }
+.chat-photos a { color: inherit; }
