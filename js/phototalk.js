@@ -1,7 +1,6 @@
 // Talking to the photo-to-3D helper: what the shape is like right now, and how each change is made.
 // A "state" is one version of the shape, so going back is just picking the version before:
 //   { positions, index, color, parts, q }   made by the photo-to-3D AI ("q" is how far it has been turned)
-//   { recipe }                              built from simple shapes (when the photo AI is out of turns)
 import * as THREE from 'three';
 import { recipeToObjects } from './sculpt.js';
 
@@ -24,9 +23,6 @@ export function describe(state, notes = []) {
   const said = notes.length ? `\nEarlier in this talk:\n${notes.join('\n')}` : '';
   if (!state) {
     return `Nothing is made yet. If they want it made now, answer with "make": true. If they also ask for changes, put those in "then" in words. Don't use "size", "turn" or "parts" yet.${said}`;
-  }
-  if (state.recipe) {
-    return `The shape "${state.recipe.name}" was built from simple parts, so anything about it can be changed. For any change, answer with just "change": true and "reply". ("item", "again" and "undo" work as usual.)${said}`;
   }
   const { positions: p } = state, [w, h, d] = sizeOf(p);
   const cols = 9, rows = 8;
@@ -100,7 +96,6 @@ export function freshTry(old, made) {
 
 // state -> shapes for the build plate. toMesh(data, color) makes the main shape's object.
 export function stateToObjects(state, name, toMesh) {
-  if (state.recipe) return recipeToObjects(state.recipe).objs;
   const half = sizeOf(state.positions)[1] / 2;
   const main = toMesh({ positions: state.positions.map((v, i) => (i % 3 === 1 ? v - half : v)), index: state.index }, name); // shapes turn around their own middle
   main.color = state.color;
@@ -160,4 +155,23 @@ export function easyWish(words, state) {
   if (size !== start) { wish.size = size; done.push(`made it ${size.map(v => Math.round(v)).join(' × ')} mm (wide × high × deep)`); }
   if (turn) { wish.turn = turn; done.push('turned it'); }
   return { ...wish, reply: `Done! I ${done.join(done.length > 2 ? ', ' : ' and ')}.` };
+}
+
+// "a swan" or "can you make me a swan?" -> "swan"; '' when it's longer than a short name
+export function shortThing(words) {
+  const thing = words.toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/^(please )?((can|could) you )?((make|build|create|give|draw|sculpt|i want|want)( me)? )?((a|an|the|some) )?/, '').replace(/ please$/, '').trim();
+  return thing && thing.split(' ').length <= 3 && !/^(it|this|that|bigger|smaller|undo)\b/.test(thing) ? thing : '';
+}
+// "a dog wearing a party hat" -> { thing: "dog", then: "add a party hat" }
+export function withExtras(words) {
+  const m = words.match(/^(.+?) (?:wearing|with) ((?:an? |the )?(?:[a-z]+ )?(?:hat|cap|crown|scarf|bow|bow tie|collar|stand|base)s?)[.!?]*$/i);
+  return m ? { thing: shortThing(m[1]), then: `add ${m[2]}` } : { thing: shortThing(words), then: '' };
+}
+// Do these words change the shape we have ("give it a hat"), or ask for something new ("a dog")?
+export function isChange(words, state) {
+  const text = words.toLowerCase().replace(/^(please|now|ok|okay|can you|could you)\b[ ,]*/g, '');
+  if (/\b(photo|picture|image)s?\b/.test(text)) return false;
+  if (easyWish(words, state)) return true;
+  return /^(add|put|remove|paint|cut|turn|spin|rotate|flip|stretch|color|colour)\b/.test(text)
+    || /^(make|give|take|change|use|try)\b.*\b(it|its|this|that|them|him|her)\b/.test(text);
 }

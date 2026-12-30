@@ -2,7 +2,7 @@
 // It keeps copies of every file the app needs, so the installed app still opens with no internet.
 // Our own files: always try the internet first (so you get the newest version), and use the saved copy if offline.
 // Library files from the CDN never change (their address includes the version), so the saved copy is used first.
-const VERSION = 'v9';
+const VERSION = 'v10';
 const SHELL = `thakorji-shell-${VERSION}`;
 const FIREBASE_LIB = 'https://www.gstatic.com/firebasejs/'; // the online-saving library, kept after its first use
 const LIBS = 'thakorji-libs-v1';

@@ -27,7 +27,8 @@ const SCHEMA = {
   type: 'OBJECT',
   properties: {
     plan: { type: 'STRING', description: 'Think first: the most recognizable features, true proportions, and how parts connect.' },
-    find_photo: { type: 'STRING', description: 'Only when asked to find or use a photo: words to search for' },
+    find_photo: { type: 'STRING', description: 'When a photo is better than parts: words to search for' },
+    then: { type: 'STRING', description: 'Only with find_photo: other changes they asked for, in words' },
     smooth: { type: 'BOOLEAN', description: 'true for animals, plants and rounded things' },
     reply: { type: 'STRING', description: 'One or two friendly sentences for a kid, about what you made.' },
     name: { type: 'STRING', description: 'Short name of the model, like "Pencil holder".' },
@@ -76,9 +77,10 @@ How to make it good:
 9. If the request changes the last model, return the WHOLE new model.
 10. Write "reply" in simple words a 10-year-old understands.
 
-Finding photos: if the person asks you to find, look up, search for, or use a photo or picture, don't make parts. Answer with "find_photo": 1 to 4 English words naming ONE thing to search for (never a person), "parts": [], and a short "reply". The app shows photos to choose from. For normal requests, leave "find_photo" out.
+Using a photo instead: the app can sculpt a smooth, real-looking model from a photo, which looks far better than parts. So don't make parts when the person asks for ONE real thing you could take a photo of, like an animal, plant, food, vehicle, instrument, toy, famous building or statue, or when they ask to find or use a photo. Then answer with "find_photo": 1 to 4 English words naming that ONE thing (never a person), "parts": [], and a short "reply". If they also asked for extras (a color, a hat, a size), put those in "then" in words, like "make it blue and add a crown".
+Make parts for everything else: useful things (holders, boxes, stands, signs, name tags, keychains), made-up things, simple shapes, things with words or exact sizes, several things together, and changes to a model that was made of parts.
 
-Example, "a cat": {"plan":"Sitting cat: pear body, round head, two pointy ears, long tail curling around, front legs straight to the floor.","reply":"Here is a sitting cat with a curly tail!","name":"Sitting cat","smooth":true,"parts":[{"shape":"sphere","color":"#f29b38","size":[38,36,32],"position":[-6,17,0]},{"shape":"sphere","color":"#f29b38","size":[26,38,26],"position":[4,30,0]},{"shape":"sphere","color":"#f29b38","size":[26,23,27],"position":[11,54,0]},{"shape":"curve","color":"#f29b38","points":[[9,34,7],[14,18,7],[15,4,7]],"radii":[6,4.5,4],"mirror":true},{"shape":"sphere","color":"#f29b38","size":[14,8,10],"position":[18,4,7],"mirror":true},{"shape":"sphere","color":"#f29b38","size":[26,20,14],"position":[-4,11,12],"mirror":true},{"shape":"curve","color":"#f29b38","points":[[8,60,8],[8,68,10],[8,73,11]],"radii":[5,3,0.8],"mirror":true},{"shape":"curve","color":"#f29b38","points":[[-20,8,0],[-32,5,10],[-26,5,24],[-8,5,27]],"radii":[4.5,4,3.5,3]},{"shape":"sphere","color":"#ffffff","size":[12,9,14],"position":[21,50,0]},{"shape":"sphere","color":"#222222","size":[4,6,4],"position":[22,58,6],"mirror":true},{"shape":"sphere","color":"#e2738a","size":[4,3,5],"position":[26.5,53,0]}]}`;
+Example of good parts, for a cat made of parts: {"plan":"Sitting cat: pear body, round head, two pointy ears, long tail curling around, front legs straight to the floor.","reply":"Here is a sitting cat with a curly tail!","name":"Sitting cat","smooth":true,"parts":[{"shape":"sphere","color":"#f29b38","size":[38,36,32],"position":[-6,17,0]},{"shape":"sphere","color":"#f29b38","size":[26,38,26],"position":[4,30,0]},{"shape":"sphere","color":"#f29b38","size":[26,23,27],"position":[11,54,0]},{"shape":"curve","color":"#f29b38","points":[[9,34,7],[14,18,7],[15,4,7]],"radii":[6,4.5,4],"mirror":true},{"shape":"sphere","color":"#f29b38","size":[14,8,10],"position":[18,4,7],"mirror":true},{"shape":"sphere","color":"#f29b38","size":[26,20,14],"position":[-4,11,12],"mirror":true},{"shape":"curve","color":"#f29b38","points":[[8,60,8],[8,68,10],[8,73,11]],"radii":[5,3,0.8],"mirror":true},{"shape":"curve","color":"#f29b38","points":[[-20,8,0],[-32,5,10],[-26,5,24],[-8,5,27]],"radii":[4.5,4,3.5,3]},{"shape":"sphere","color":"#ffffff","size":[12,9,14],"position":[21,50,0]},{"shape":"sphere","color":"#222222","size":[4,6,4],"position":[22,58,6],"mirror":true},{"shape":"sphere","color":"#e2738a","size":[4,3,5],"position":[26.5,53,0]}]}`;
 
 // ---------- Gemini ----------
 const API = 'https://generativelanguage.googleapis.com/v1beta';
@@ -124,12 +126,12 @@ export async function pickModel(key) {
 // ---------- free helpers that need no account or key ----------
 // Tried in order; if one is busy or out of free turns, the next one gets a go.
 const FREE_HELPERS = [
-  { name: 'Kilo', url: 'https://api.kilo.ai/api/gateway/chat/completions', models: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'kilo-auto/free', 'openrouter/free'] }, // strongest builder first
+  { name: 'Kilo', url: 'https://api.kilo.ai/api/gateway/chat/completions', models: ['kilo-auto/free', 'particle-ai/particle-1:free', 'nvidia/nemotron-3.5-super-vl:free', 'openrouter/free'] },
   { name: 'Pollinations', url: 'https://text.pollinations.ai/openai', models: ['openai-fast'] },
   { name: 'LLM7', url: 'https://api.llm7.io/v1/chat/completions', models: ['gpt-oss:20b', 'gemma4:31b'] },
 ];
 const FREE_FORMAT = `
-Answer with ONLY one JSON object (no other words, no code fences), with the keys in this order: "plan", "reply", "name", "smooth", "parts" (and "find_photo" only when asked for a photo). Write plain numbers, not sums.`;
+Answer with ONLY one JSON object (no other words, no code fences), with the keys in this order: "plan", "reply", "name", "smooth", "parts" (or "reply", "find_photo", "then" and "parts": [] when a photo is better). Write plain numbers, not sums.`;
 const SECONDS = 120; // the strong helpers think before they build
 
 // Pull the JSON object out, even if the AI wrapped it in other words.
@@ -194,7 +196,7 @@ async function askClaude(history, tryAgain) {
   const recent = history.slice(-8);
   const input = recent.map((h, i) => ({
     role: h.role === 'model' ? 'assistant' : 'user',
-    content: i === 0 ? `${SYSTEM}\n${FREE_FORMAT}${tryAgain ? '\nMake a fresh, different version this time.' : ''}\n\nThe kid says: ${h.text}` : h.text,
+    content: i === 0 ? `${SYSTEM}\n${FREE_FORMAT}\nPhotos don't work in this version of the app, so always make parts and never use "find_photo".${tryAgain ? '\nMake a fresh, different version this time.' : ''}\n\nThe kid says: ${h.text}` : h.text,
   }));
   if (input[0].role !== 'user') input.shift();
   let answer;
@@ -212,45 +214,8 @@ async function askClaude(history, tryAgain) {
   return cleanRecipe(recipe);
 }
 
-// Look at a found photo and build its main item from shapes (used when the photo-to-3D AI is out of free turns).
 const SPARE_EYES = 'gemma4:31b'; // can see photos too, and lives at another company, so both are rarely down together
-const PHOTO_HELPERS = ['nvidia/nemotron-3.5-super-vl:free', 'openrouter/free', SPARE_EYES];
 const homeOf = model => (model === SPARE_EYES ? FREE_HELPERS[2].url : FREE_HELPERS[0].url);
-// name: what it is, if we know ('' = we don't).
-export async function shapesFromPhoto(file, name) {
-  const s = loadAISettings();
-  const url = await smallPicture(file, 448);
-  const text = `Build the main item in this photo${name ? ` (${name})` : ''}. Ignore the background. Match its pose, proportions and colors.`;
-  if (s.geminiKey) {
-    try {
-      const model = s.model || await pickModel(s.geminiKey);
-      return readRecipe(await gfetch(`${model}:generateContent`, s.geminiKey, {
-        systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: 'user', parts: [{ text }, { inlineData: { mimeType: 'image/jpeg', data: url.split(',')[1] } }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.6 },
-      }));
-    } catch (err) { console.warn('Gemini could not use the photo:', err); }
-  }
-  for (const model of PHOTO_HELPERS) {
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), SECONDS * 1000);
-    try {
-      const res = await steadyFetch(homeOf(model), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: stop.signal,
-        body: JSON.stringify({ model, temperature: 0.6, messages: [
-          { role: 'system', content: SYSTEM + '\n' + FREE_FORMAT },
-          { role: 'user', content: [{ type: 'text', text }, { type: 'image_url', image_url: { url } }] },
-        ] }),
-      });
-      if (!res.ok) throw new Error(`${model} ${res.status}`);
-      const recipe = cleanRecipe(findJSON((await res.json())?.choices?.[0]?.message?.content));
-      if (recipe.parts.length) return recipe;
-    } catch (err) { console.warn('Photo helper:', err); }
-    finally { clearTimeout(timer); }
-  }
-  // Nobody could see the photo: build it from its name.
-  if (!name) throw new AIError('busy', 'The free photo helpers are very busy right now. Try again in a few minutes.');
-  return askForModel([{ role: 'user', text: `Build this: ${name}` }]);
-}
 
 // A small copy of a picture, as text that can be sent along with a question.
 async function smallPicture(file, max) {
@@ -356,7 +321,7 @@ export async function talkAboutPhoto(file, about, words) {
     if (/[{}[\]]|\b(parts|shape|color)['"]?\s*:/.test(String(r.reply || ''))) throw new Error('jumbled answer'); // code ended up in the message
     const list = (v, ok) => Array.isArray(v) && v.length === 3 && v.every(n => Number.isFinite(+n)) && ok(v);
     const out = { reply: say(r.reply, 400), item: say(r.item, 60), then: say(r.then, 300) };
-    for (const k of ['again', 'undo', 'make', 'change']) out[k] = r[k] === true;
+    for (const k of ['again', 'undo', 'make']) out[k] = r[k] === true;
     if (HEX.test(r.color || '')) out.color = r.color;
     if (list(r.size, v => v.every(n => +n > 0))) out.size = triple(r.size, [50, 50, 50], 1, 300);
     if (list(r.turn, v => v.some(n => +n % 360))) out.turn = triple(r.turn, [0, 0, 0], -360, 360);
@@ -435,7 +400,7 @@ export function cleanRecipe(r) {
   const reply = String(r?.reply || 'Here you go!').slice(0, 400);
   const findPhoto = typeof r?.find_photo === 'string' ? r.find_photo.trim().slice(0, 60) : '';
   const parts = cleanParts(r?.parts);
-  if (findPhoto && !parts.length) return { reply, name: findPhoto, findPhoto, parts };
+  if (findPhoto && !parts.length) return { reply, name: findPhoto, findPhoto, parts, then: typeof r.then === 'string' ? r.then.trim().slice(0, 200) : '' };
   if (!parts.some(p => !p.hole)) throw new AIError('other', "The AI helper didn't make any shapes. Try saying it a different way.");
   return { reply, name: String(r.name || 'AI model').slice(0, 60), smooth: !!r.smooth, parts };
 }
@@ -479,20 +444,27 @@ const SPACES = [
   { id: 'tencent/Hunyuan3D-2', extra: { caption: '' } },
   { id: 'tencent/Hunyuan3D-2.1', extra: {} },
 ];
+const MANY_SIDES = { id: 'tencent/Hunyuan3D-2mv', extra: { caption: '' } };
 const looksResting = msg => /quota|exceeded|zerogpu|gpu task|too many|rate limit|429/i.test(msg);
 
-// Returns { positions, index } in mm, centered, sitting on the floor, longest side = sizeMM.
-// Cut the main item out first, so the AI never sees the rest of the photo. Falls back to the whole photo.
+// Cut the main item out first, so the AI never sees the rest of the photo.
+// Gives null if there's no clear item. If the cut-out helper itself can't load, it says so.
 export async function mainItem(file) {
-  let timer;
-  const tooSlow = new Promise((_, no) => { timer = setTimeout(() => no(new Error('too slow')), 45000); }); // weak internet: don't wait forever
-  try { return await Promise.race([cutOutMain(file), tooSlow]); }
-  catch (err) { console.warn('Could not cut out the main item:', err); return null; }
-  finally { clearTimeout(timer); }
+  for (let go = 0; ; go++) {
+    let timer;
+    const tooSlow = new Promise((_, no) => { timer = setTimeout(() => no(new Error('too slow')), 90000); }); // weak internet: don't wait forever
+    try { return await Promise.race([cutOutMain(file), tooSlow]); }
+    catch (err) {
+      console.warn('Could not cut out the main item:', err);
+      if (go) throw new AIError('offline', "The helper that finds the main item didn't load. Check the internet and try again.");
+    } finally { clearTimeout(timer); }
+  }
 }
 
-// cut: the cut-out from mainItem() (null: let the 3D AI remove the background itself)
-export async function photoTo3D(file, { cut = null, seed = 1234, sizeMM = 50, onStatus = () => {} } = {}) {
+// Returns { positions, index } in mm, centered, longest side = sizeMM.
+// cuts: cut-outs from mainItem(): { front, back, left, right }. With no front, the 3D AI removes the background itself.
+// More than one side goes to the version of the AI that looks at all of them together.
+export async function photoTo3D(file, { cuts = {}, seed = 1234, sizeMM = 50, onStatus = () => {} } = {}) {
   if (inLinkPage()) throw new AIError('link', NOT_IN_LINK);
   if (!navigator.onLine) throw new AIError('offline', 'Photo to 3D needs the internet. Connect and try again.');
   const { hfToken } = loadAISettings();
@@ -500,15 +472,17 @@ export async function photoTo3D(file, { cut = null, seed = 1234, sizeMM = 50, on
   let gradio;
   try { gradio = await import(GRADIO); } catch { throw new AIError('offline', "Can't reach the AI helper. Check the internet and try again."); }
   let glbUrl = null, lastErr = null;
-  for (const sp of SPACES) {
+  const send = side => (cuts[side] ? gradio.handle_file(cuts[side]) : null), many = Object.values(cuts).filter(Boolean).length > 1;
+  for (const sp of many ? [MANY_SIDES] : SPACES) {
     try {
-      onStatus('Sending your photo…');
+      onStatus(many ? 'Sending your photos…' : 'Sending your photo…');
       const client = await gradio.Client.connect(sp.id, hfToken ? { token: hfToken } : {});
       onStatus('The AI is building your shape… This can take up to a minute, and it may wait in line.');
       const res = await client.predict('/shape_generation', {
-        ...sp.extra, image: gradio.handle_file(cut || file),
-        mv_image_front: null, mv_image_back: null, mv_image_left: null, mv_image_right: null,
-        steps: 30, guidance_scale: 5, seed, octree_resolution: 256, check_box_rembg: !cut, num_chunks: 8000, randomize_seed: false,
+        ...sp.extra, image: many ? null : gradio.handle_file(cuts.front || file),
+        mv_image_front: many ? send('front') : null, mv_image_back: many ? send('back') : null,
+        mv_image_left: many ? send('left') : null, mv_image_right: many ? send('right') : null, // "left" = its front points left in the photo
+        steps: 30, guidance_scale: 5, seed, octree_resolution: 256, check_box_rembg: !cuts.front, num_chunks: 8000, randomize_seed: false,
       });
       const out = res?.data?.[0];
       glbUrl = out?.value?.url || out?.url;
@@ -531,30 +505,29 @@ export async function photoTo3D(file, { cut = null, seed = 1234, sizeMM = 50, on
   return await tidyMesh(gltf.scene, sizeMM);
 }
 
-// Photo -> a real 3D shape. The big photo AI goes first. It gives everyone on one internet connection just a few turns
+// Photos -> a real 3D shape. The big photo AI goes first. It gives everyone on one internet connection just a few turns
 // a day, so when it can't, our own sculptor carves the shape in the browser, which has no limit.
-// Returns { positions, index, color, carved } or, only if there's no clear item to carve, { recipe }.
-export async function sculptPhoto(file, { cut = null, seed = 1234, name = '', onStatus = () => {} } = {}) {
-  const color = cut ? await mainColor(cut).catch(() => null) : null;
+// cuts: the cut-out main item from each photo: { front, back, left, right }. Only "front" is a must.
+// Returns { positions, index, color, carved }. It never builds from basic shapes: if it can't sculpt, it says why.
+export async function sculptPhoto(file, { cuts = {}, seed = 1234, onStatus = () => {} } = {}) {
+  const color = cuts.front ? await mainColor(cuts.front).catch(() => null) : null;
   try {
-    return { ...(await photoTo3D(file, { cut, seed, onStatus })), color, carved: false };
+    return { ...(await photoTo3D(file, { cuts, seed, onStatus })), color, carved: false };
   } catch (err) {
-    if (err?.kind === 'gone' || err?.kind === 'link' || (err?.kind === 'offline' && !cut)) throw err;
+    if (err?.kind === 'gone' || err?.kind === 'link' || (err?.kind === 'offline' && !cuts.front)) throw err;
     console.warn('Photo AI:', err);
   }
-  if (cut) {
+  if (!cuts.front) throw new AIError('unclear', "I can't see one clear thing in this photo. Try one where the whole thing shows, with a plain background, or tell me which thing to use.");
+  const plump = seed === 1234 ? 1 : 0.7 + (seed % 100) / 130; // "Try again" makes it a little thinner or thicker
+  for (let go = 0; ; go++) {
     try {
-      const plump = seed === 1234 ? 1 : 0.7 + (seed % 100) / 130; // "Try again" makes it a little thinner or thicker
-      const made = await tidyMesh(await carve(cut, { plump, onStatus }), 50);
-      return { ...made, color, carved: true };
+      return { ...(await tidyMesh(await carve(cuts, { plump, onStatus }), 50)), color, carved: true };
     } catch (err) {
       if (err?.kind === 'gone') throw err;
       console.warn('Carving:', err);
-      if (!navigator.onLine) throw new AIError('offline', 'The sculptor needs the internet the first time. Connect and try again.');
+      if (go) throw new AIError('offline', "The sculptor didn't load. Check the internet and try again. (The first time, it downloads a 27 MB helper.)");
     }
   }
-  onStatus("I couldn't find one clear item to sculpt, so I'm looking at the photo and building it from shapes. This can take a minute or two…");
-  return { recipe: await shapesFromPhoto(cut || file, name) };
 }
 
 // Drop little floating crumbs: keep the biggest piece and any others at least a twentieth of its size.

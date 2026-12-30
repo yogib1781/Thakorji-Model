@@ -241,7 +241,7 @@ body.slicing #toolbar { visibility: hidden; }
 /* ===== Helper panel (chat, picture, photo) ===== */
 #ai-panel { position: absolute; right: 10px; top: 10px; bottom: 60px; width: 330px; z-index: 4; background: var(--panel); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
-#ai-panel[hidden], .ai-body[hidden], #pic-controls[hidden], #photo-actions[hidden], #photo-thumb[hidden] { display: none; }
+#ai-panel[hidden], .ai-body[hidden], #pic-controls[hidden], #photo-actions[hidden], #photo-sides[hidden], #photo-reset[hidden], #photo-side-hint[hidden] { display: none; }
 body.ai-open #inspector { right: 350px; }
 #ai-panel .insp-head { padding: 6px; gap: 6px; }
 .ai-tabs { flex: 1; }
@@ -275,7 +275,19 @@ form.talk-form .primary { float: none; margin: 0; }
 #photo-mic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #photo-mic.on { background: var(--accent); color: var(--accent-text); }
 #pic-canvas { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
-#photo-thumb { max-width: 100%; max-height: 160px; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); align-self: center; }
+#ai-photo.has-photo #photo-choose { display: none; }
+#ai-photo.drag { outline: 2px dashed var(--accent); outline-offset: -6px; }
+#photo-reset { align-self: center; }
+#photo-sides { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+#photo-sides figure { position: relative; margin: 0; min-width: 0; font-size: 11px; line-height: 1.25; text-align: center; color: var(--muted); }
+.side-photo { display: grid; place-items: center; width: 100%; aspect-ratio: 1; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+.side-photo.empty { border-style: dashed; font-size: 22px; }
+.side-photo img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.side-drop { position: absolute; top: -2px; right: -2px; width: 26px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--panel); color: var(--text); font-size: 16px; line-height: 1; cursor: pointer; }
+#photo-side-hint { margin: 0; }
+#ai-photo.setup.has-photo #photo-sides { order: -2; }
+#ai-photo.setup.has-photo #photo-status { order: -1; margin: 0; }
+#photo-sides select { width: 100%; margin-top: 3px; padding: 4px 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); color: var(--text); font: inherit; }
 #photo-status.err { color: var(--danger); font-weight: 600; }
 #ai-settings { max-width: 520px; }
 #ai-settings small { font-weight: 400; color: var(--muted); font-size: 14px; }
@@ -323,7 +335,6 @@ form.talk-form .primary { float: none; margin: 0; }
   #sun-panel .sp-hint { display: none; }
   body.sun-on #inspector, body.sun-on #shapes-panel { display: none; }
   #ai-panel { left: 6px; right: 6px; width: auto; top: auto; bottom: 52px; height: 52%; }
-  #photo-thumb { max-height: 90px; }
   body.ai-open #inspector, body.ai-open #shapes-panel, body.ai-open #sun-panel { display: none; }
   /* tools get their own row under the top bar */
   #topbar { height: auto; flex-wrap: wrap; row-gap: 2px; column-gap: 6px; padding: 4px 8px; }

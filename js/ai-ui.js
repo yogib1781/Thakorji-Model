@@ -8,11 +8,13 @@ import { grayOf, autoThreshold, pictureToPaths, encodePaths } from './imagetrace
 import { saveMesh } from './meshstore.js';
 import { recipeToObjects } from './sculpt.js';
 import { loadAISettings, saveAISettings, askForModel, pickModel, sculptPhoto, mainItem, talkAboutPhoto, findInPhoto, AIError } from './ai.js';
-import { describe, newState, applyChange, freshTry, stateToObjects, easyWish } from './phototalk.js';
+import { describe, newState, applyChange, freshTry, stateToObjects, easyWish, shortThing, withExtras, isChange } from './phototalk.js';
 import { findPhotos, getPhoto } from './photos.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+const SIDE_NAMES = { front: 'Front', back: 'Back', left: '← Side', right: 'Side →' };
 
 export class AIPanel {
   constructor(vp, ed, toast) {
@@ -131,8 +133,10 @@ export class AIPanel {
     $('chat-form').addEventListener('submit', e => {
       e.preventDefault();
       const text = $('chat-input').value.trim();
-      if (!text) return;
+      if (!text || this.busy) return;
       $('chat-input').value = '';
+      const talk = this.lastRecipeMsg?.talk;
+      if (talk && isChange(text, talk.state)) { this.changeSculpt(talk, text); return; }
       this.history.push({ role: 'user', text });
       this.log.push({ who: 'me', text });
       this.ask(false);
@@ -145,14 +149,14 @@ export class AIPanel {
         if (!this.preview) msg.show(); // the preview was put away: bring it back first
         if (this.commitPreview()) { msg.added = true; this.renderChat(); this.toast('Added to your design!'); }
       } else if (b.dataset.act === 'photo') {
-        this.buildPhoto(this.log[+b.dataset.m].photos[+b.dataset.i]);
+        const { photos } = this.log[+b.dataset.m];
+        this.buildPhoto(photos[+b.dataset.i], { photos });
       } else if (b.dataset.act === 'photo-again') {
-        this.buildPhoto(this.lastRecipeMsg.photo, Math.floor(Math.random() * 1e6));
+        this.buildPhoto(this.lastRecipeMsg.photo, { photos: this.lastRecipeMsg.photos, seed: Math.floor(Math.random() * 1e6) });
       } else if (b.dataset.act === 'sculpt') {
         // your own words find better photos than the model's name, when they're short ("a swan")
         const said = this.log.slice(0, this.log.indexOf(this.lastRecipeMsg)).findLast(m => m.who === 'me')?.text || '';
-        const thing = said.toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/^(please )?((can|could) you )?((make|build|create|give|draw|i want|want)( me)? )?((a|an|the|some) )?/, '').trim();
-        this.offerPhotos(thing && thing.split(' ').length <= 3 && !/^(it|this|that|bigger|smaller|undo)\b/.test(thing) ? thing : this.lastRecipeMsg.name);
+        this.offerPhotos(shortThing(said) || this.lastRecipeMsg.name);
       } else if (b.dataset.act === 'talk') {
         this.talkAbout(this.lastRecipeMsg.talk);
       } else if (b.dataset.act === 'again') {
@@ -181,16 +185,30 @@ export class AIPanel {
     this.log.push({ who: 'ai', thinking: true, text: tryAgain ? 'Trying a different idea… This can take a minute.' : 'Thinking… A good model can take a minute.' });
     this.renderChat();
     const thinking = this.log.at(-1);
+    const said = this.history.at(-1).text, { thing, then: extras } = withExtras(said), first = this.history.length === 1;
+    let sculpt = null; // photos of the thing, when it should be sculpted right away
     try {
-      const recipe = await askForModel(this.history, { tryAgain });
+      let recipe;
+      try { recipe = await askForModel(this.history, { tryAgain }); }
+      catch (err) { // the chat helpers are resting or busy: sculpting a real thing works without them
+        if (!thing || !['resting', 'busy'].includes(err?.kind) || !(await findPhotos(thing).then(p => (sculpt = p), () => null))) throw err;
+        recipe = { reply: '', findPhoto: thing, parts: [], then: extras };
+      }
       if (round !== this.round) return;
+      if (!recipe.findPhoto && recipe.smooth && thing && first && !tryAgain) { // a round, real thing: sculpted looks better than parts
+        const photos = await findPhotos(thing).catch(() => null);
+        if (round !== this.round) return;
+        if (photos) { sculpt = photos; Object.assign(recipe, { findPhoto: thing, then: extras }); }
+      }
       if (recipe.findPhoto) {
         thinking.text = `Looking for photos of ${recipe.findPhoto}…`;
         this.renderChat();
-        const photos = await findPhotos(recipe.findPhoto);
+        const photos = sculpt || await findPhotos(recipe.findPhoto);
+        sculpt = null;
         if (round !== this.round) return;
         this.history.push({ role: 'model', text: JSON.stringify({ reply: recipe.reply, find_photo: recipe.findPhoto, parts: [] }) });
-        Object.assign(thinking, { thinking: false, text: 'Which photo should I build? Tap one.', photos });
+        if (/\b(photo|picture|image)s?\b/i.test(said)) Object.assign(thinking, { thinking: false, text: 'Which photo should I build? Tap one.', photos });
+        else { this.log.splice(this.log.indexOf(thinking), 1); sculpt = { photos, then: recipe.then }; }
         return;
       }
       const { objs, skipped } = recipeToObjects(recipe);
@@ -206,7 +224,16 @@ export class AIPanel {
     } finally {
       this.setBusy(false);
       this.renderChat();
+      if (sculpt?.photos && round === this.round) this.buildPhoto(null, sculpt);
     }
+  }
+  // You asked to change the sculpted shape: that happens on the Photo screen, where undo and the photos are too.
+  changeSculpt(talk, words) {
+    this.log.push({ who: 'me', text: words }, { who: 'ai', text: "I'm changing it on the Photo to 3D screen. Keep talking to me there!" });
+    this.renderChat();
+    this.talkAbout(talk);
+    this.photoSay('me', words);
+    return this.photoJob(() => this.talkPhoto(words), words);
   }
   // Find photos of the thing the chat just built from shapes, to sculpt a smoother one.
   async offerPhotos(name) {
@@ -226,8 +253,9 @@ export class AIPanel {
       if (round === this.round) this.renderChat();
     }
   }
-  // Build the main item of a photo the chat found.
-  async buildPhoto(photo, seed = 1234) {
+  // Sculpt the main item of a photo the chat found. With no photo picked, use the first one that shows the whole thing clearly.
+  // photos: the other choices, to show under the result. then: more changes to make afterwards, in words.
+  async buildPhoto(photo, { photos = null, then = '', seed = 1234 } = {}) {
     if (this.busy) return;
     const round = this.round;
     this.setBusy(true);
@@ -237,34 +265,39 @@ export class AIPanel {
     this.log.push(msg);
     say(msg.text);
     try {
-      const file = await getPhoto(photo);
-      say('Finding the main item…');
-      const cut = await mainItem(file);
-      const made = await sculptPhoto(file, { cut, seed, name: photo.title, onStatus: say });
-      if (round !== this.round) return;
-      let objs, text = 'Here is the main item from the photo, in 3D! Want something different? Press "Change it".';
-      if (made.recipe) {
-        if (!made.recipe.parts.length) throw new AIError('busy', "I couldn't build that photo right now. Try again in a minute.");
-        objs = recipeToObjects(made.recipe).objs;
-        this.history.push({ role: 'model', text: JSON.stringify(made.recipe) }); // so you can ask for changes
-        text = "I couldn't find one clear item to sculpt, so I looked at the photo and built this from shapes.";
-      } else {
-        const state = newState(made, made.color || SHAPES.mesh.color);
-        objs = stateToObjects(state, photo.title, (data, n) => this.photoObject(data, n));
-        msg.talk = { file, cut, state, item: photo.title };
+      let file, cut, spare = null;
+      for (const p of photo ? [photo] : photos.slice(0, 4)) {
+        try {
+          say('Getting the photo…');
+          file = await getPhoto(p);
+          say('Finding the main item…');
+          cut = await mainItem(file);
+        } catch (err) { if (photo) throw err; console.warn(err); continue; }
+        if (round !== this.round) return;
+        if (photo || (cut && !cut.clipped)) { photo = p; spare = null; break; }
+        if (cut && !spare) spare = { p, file, cut };
       }
+      if (spare) ({ p: photo, file, cut } = spare);
+      if (!photo) throw new AIError('unclear', "I couldn't find a photo that shows it clearly. Try other words, or use your own photo in Photo to 3D.");
+      const made = await sculptPhoto(file, { cuts: cut ? { front: cut } : {}, seed, onStatus: say });
       if (round !== this.round) return;
+      let text = 'Here is the main item from the photo, in 3D! Want something different? Press "Change it".';
+      const state = newState(made, made.color || SHAPES.mesh.color);
+      const objs = stateToObjects(state, photo.title, (data, n) => this.photoObject(data, n));
+      msg.talk = { file, cut, state, item: photo.title };
+      if (photos?.length > 1) text += ' Or tap a different photo.';
       msg.show = () => this.showPreview(objs, 'chat');
-      Object.assign(msg, { thinking: false, text, recipe: true, name: photo.title, photo });
+      Object.assign(msg, { thinking: false, text, recipe: true, name: photo.title, photo, photos });
       this.lastRecipeMsg = msg;
       msg.show();
     } catch (err) {
       console.warn(err);
-      Object.assign(msg, { thinking: false, text: err instanceof AIError ? err.message : 'Something went wrong. Tap the photo to try again.', error: true });
+      Object.assign(msg, { thinking: false, text: err instanceof AIError ? err.message : 'Something went wrong. Tap a photo to try again.', error: true, photos });
     } finally {
       this.setBusy(false);
       if (round === this.round) this.renderChat();
     }
+    if (then && msg.talk && round === this.round) await this.changeSculpt(msg.talk, then);
   }
   renderChat() {
     const log = $('chat-log');
@@ -294,7 +327,7 @@ export class AIPanel {
     }
     log.innerHTML = html;
     log.scrollTop = log.scrollHeight;
-    if (this.log.at(-1)?.photos) log.lastElementChild.scrollIntoView({ block: 'start' }); // start at the first photo
+    if (this.log.at(-1)?.photos && !this.log.at(-1).recipe) log.lastElementChild.scrollIntoView({ block: 'start' }); // start at the first photo
   }
 
   // ---------- picture -> raised shape (no AI) ----------
@@ -393,14 +426,29 @@ export class AIPanel {
   wirePhoto() {
     this.resetPhoto();
     const pick = $('photo-file');
-    $('photo-choose').addEventListener('click', () => pick.click());
+    $('photo-choose').addEventListener('click', () => { this.pickFor = ''; pick.multiple = true; pick.click(); });
     pick.addEventListener('change', () => {
-      const f = pick.files[0];
+      const files = [...pick.files], slot = this.pickFor;
       pick.value = '';
-      if (!f) return;
-      if (!f.type.startsWith('image/')) { this.toast("That file isn't a photo."); return; }
-      if (f.size > 15 * 1024 * 1024) { this.toast('That photo is too big (over 15 MB). Try a smaller one.'); return; }
-      this.usePhoto(f);
+      this.addPhotos(files, slot);
+    });
+    $('photo-reset').addEventListener('click', () => { if (!this.busy) { this.clearPreview(); this.resetPhoto(); } });
+    const sides = $('photo-sides');
+    sides.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || this.busy) return;
+      if (b.dataset.drop) { delete this.sides[b.dataset.drop]; this.renderSides(); this.sidesChanged(); return; }
+      this.pickFor = b.dataset.side;
+      pick.multiple = false;
+      pick.click();
+    });
+    sides.addEventListener('change', e => { if (!this.busy) this.moveSide(e.target.dataset.move, e.target.value); });
+    const drop = $('ai-photo');
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+    drop.addEventListener('drop', e => {
+      e.preventDefault(); drop.classList.remove('drag');
+      if (!this.busy) this.addPhotos([...(e.dataTransfer?.files || [])], e.target.closest?.('[data-side]')?.dataset.side || '');
     });
     $('photo-make').addEventListener('click', () => this.photoJob(async () => { await this.finding; this.stillMine(); await this.makePhoto(1234); }));
     $('photo-again').addEventListener('click', () => this.photoJob(() => this.makePhoto(Math.floor(Math.random() * 1e6))));
@@ -425,26 +473,96 @@ export class AIPanel {
   }
   resetPhoto() {
     this.photoFile = this.photoCut = this.photoState = null;
+    this.sides = {};          // photos of the other sides: { back, left, right }, each { file, cut }
+    this.finding = null;
     this.photoPast = [];      // older versions, for "undo"
     this.photoLog = [];
     this.photoItem = '';      // the thing in the photo you asked for, if you named one
     this.photoAdded = false;
     $('photo-actions').hidden = true;
     $('photo-make').disabled = true;
-    $('photo-thumb').hidden = true;
+    this.renderSides();
     $('ai-photo').classList.remove('has-photo');
     this.photoStatus('');
     this.renderPhotoLog();
+  }
+  // New photos from you. slot: the box you tapped, or '' to fill the empty boxes in order.
+  addPhotos(files, slot) {
+    const good = files.filter(f => f.type.startsWith('image/') && f.size <= 15 * 1024 * 1024);
+    if (good.length < files.length) this.toast(files.every(f => f.type.startsWith('image/')) ? 'Photos over 15 MB are too big. Try smaller ones.' : 'Only photos can go here.');
+    if (!good.length) return;
+    if (slot === 'front') {
+      this.photoFile = good.shift(); this.photoCut = null;
+      this.queue(() => this.findMain(this.photoFile));
+    } else if (!this.photoFile) this.usePhoto(good.shift());
+    const free = slot && slot !== 'front' ? [slot] : ['back', 'left', 'right'].filter(n => !this.sides[n]);
+    if (good.length > free.length) this.toast('There is room for 4 photos: the front, the back and two sides.');
+    const many = good.length > 1;
+    for (const n of free) {
+      const file = good.shift();
+      if (!file) break;
+      const side = this.sides[n] = { file, cut: null };
+      this.queue(() => this.findSide(side));
+    }
+    if (many) this.queue(() => this.photoStatus('Check that each photo is in the right box. If not, change the name under it. Then press "Make 3D shape".'));
+    this.renderSides();
+  }
+  // Look at one photo at a time.
+  queue(work) {
+    this.waiting = (this.waiting || 0) + 1;
+    this.finding = Promise.resolve(this.finding).then(work).catch(err => console.warn(err)).then(() => { this.waiting--; this.renderSides(); });
+  }
+  async findSide(side) {
+    const mine = () => Object.values(this.sides).includes(side);
+    if (!mine()) return;
+    if (!this.busy) this.photoStatus('Finding the main item…');
+    try { side.cut = await mainItem(side.file); }
+    catch (err) { if (mine()) this.photoStatus(err.message, true); }
+    if (!mine()) return;
+    if (!side.cut) { // it can't be used: say so instead of quietly leaving it out
+      const n = Object.keys(this.sides).find(k => this.sides[k] === side);
+      delete this.sides[n];
+      this.toast(`I couldn't spot the thing in the "${SIDE_NAMES[n]}" photo, so I took it out. Try another one.`);
+    }
+    this.renderSides();
+    if (!this.busy) this.sidesChanged();
+  }
+  sidesChanged() { this.photoStatus('Press "Make 3D shape" to use all your photos.'); }
+  // You said a photo belongs in another box: swap the two.
+  moveSide(from, to) {
+    const all = { front: { file: this.photoFile, cut: this.photoCut }, ...this.sides };
+    [all[from], all[to]] = [all[to], all[from]];
+    const { front, ...rest } = all;
+    this.photoFile = front.file; this.photoCut = front.cut;
+    this.sides = Object.fromEntries(Object.entries(rest).filter(([, v]) => v));
+    this.renderSides();
+    this.sidesChanged();
+  }
+  renderSides() {
+    const box = $('photo-sides'), old = box.querySelectorAll('img');
+    box.hidden = !this.photoFile;
+    $('photo-reset').hidden = !this.photoFile;
+    const all = { front: { file: this.photoFile, cut: this.photoCut }, ...this.sides };
+    box.innerHTML = !this.photoFile ? '' : Object.entries(SIDE_NAMES).map(([n, name]) => {
+      const it = all[n], still = this.waiting || this.busy ? 'disabled' : '';
+      if (!it) return `<figure data-side="${n}"><button type="button" class="side-photo empty" data-side="${n}" ${still} aria-label="Add a photo: ${name}">+</button><figcaption>${name}</figcaption></figure>`;
+      const names = Object.entries(SIDE_NAMES).filter(([k]) => n !== 'front' || all[k]);
+      return `<figure data-side="${n}"><button type="button" class="side-photo" data-side="${n}" ${still} aria-label="Change the photo: ${name}"><img src="${URL.createObjectURL(it.cut || it.file)}" alt=""></button>`
+        + (n === 'front' ? '' : `<button type="button" class="side-drop" data-drop="${n}" ${still} aria-label="Take out the photo: ${name}">×</button>`)
+        + `<select data-move="${n}" ${still} aria-label="Which side is this?">${names.map(([k, t]) => `<option value="${k}"${k === n ? ' selected' : ''}>${t}</option>`).join('')}</select></figure>`;
+    }).join('');
+    $('photo-side-hint').hidden = !this.photoFile || !!(this.sides.left && this.sides.right);
+    const gone = [...old].map(i => i.src);
+    setTimeout(() => gone.forEach(u => URL.revokeObjectURL(u)), 4000); // they may still be loading
   }
   usePhoto(file) {
     this.clearPreview();
     this.resetPhoto();
     this.photoFile = file;
     $('ai-photo').classList.add('has-photo');
-    this.showThumb(file);
     this.renderPhotoLog();
     this.setBusy(this.busy);
-    this.finding = this.findMain(file);
+    this.queue(() => this.findMain(file));
   }
   // Take a shape the chat made from a photo to the Photo screen, so you can talk about it.
   talkAbout({ file, cut, state, item }) {
@@ -452,20 +570,12 @@ export class AIPanel {
     this.clearPreview();
     this.resetPhoto();
     this.photoFile = file; this.photoCut = cut; this.photoItem = item;
-    this.finding = null;
     $('ai-photo').classList.add('has-photo');
-    this.showThumb(cut || file);
     this.renderPhotoLog();
     this.setBusy(false);
     this.showTab('photo');
     this.newVersion(state);
     this.photoStatus('Tell me what to change!');
-  }
-  showThumb(file) {
-    const img = $('photo-thumb');
-    if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
-    img.src = img.dataset.url = URL.createObjectURL(file);
-    img.hidden = false;
   }
   photoStatus(text, bad = false) {
     const el = $('photo-status');
@@ -473,7 +583,12 @@ export class AIPanel {
     el.classList.toggle('err', bad);
     if (text) this.photoToEnd();
   }
-  photoToEnd() { const box = $('photo-scroll'); box.scrollTop = box.scrollHeight; }
+  // Before anything is made, messages show right under your photos; after that, at the end of the talk.
+  photoToEnd() {
+    const box = $('photo-scroll'), setup = !this.photoState && !this.photoLog.length;
+    $('ai-photo').classList.toggle('setup', setup);
+    box.scrollTop = setup ? 0 : box.scrollHeight;
+  }
   photoSay(who, text) { this.photoLog.push({ who, text }); this.renderPhotoLog(); this.photoToEnd(); }
   renderPhotoLog() {
     const hi = this.photoFile ? '<div class="chat-msg ai">Tell me what you want! Try: <i>"make it blue and twice as big"</i>, <i>"put a party hat on it"</i>, <i>"turn it around"</i>, or <i>"undo"</i>. If I picked the wrong thing, say <i>"use the cup"</i>.</div>' : '';
@@ -483,7 +598,8 @@ export class AIPanel {
     this.busy = on;
     $('chat-send').disabled = $('photo-send').disabled = on;
     $('photo-make').disabled = on || !this.photoFile;
-    $('photo-again').disabled = $('photo-add').disabled = on;
+    $('photo-again').disabled = $('photo-add').disabled = $('photo-reset').disabled = on;
+    this.renderSides();
   }
   // Run one photo job at a time, and say why if it doesn't work.
   async photoJob(work, words = '') {
@@ -506,17 +622,19 @@ export class AIPanel {
   // Cut out the main item and show it, so you can see what will become 3D.
   async findMain(file) {
     this.photoStatus('Finding the main item…');
-    const cut = await mainItem(file);
+    let cut = null;
+    try { cut = await mainItem(file); }
+    catch (err) { if (file === this.photoFile) this.photoStatus(err.message, true); return; }
     if (file !== this.photoFile) return; // another photo was chosen meanwhile
     this.photoCut = cut;
-    if (cut) this.showThumb(cut);
+    this.renderSides();
     if (this.busy) return; // you already asked for something: that job shows its own messages
-    this.photoStatus(cut ? 'Found it! Only this part will be made 3D. Press "Make 3D shape", or tell me what you want.'
+    this.photoStatus(cut ? 'Found it! Only this part will be made 3D. For a better shape, add photos of its other sides too. Then press "Make 3D shape", or tell me what you want.'
       : 'I couldn\'t spot one main item, so I\'ll use the whole photo. You can tell me which thing to use.');
   }
   // A new version of the shape; the old one is kept for "undo".
   newVersion(state) {
-    if (this.photoState) this.photoPast = [...this.photoPast, { state: this.photoState, cut: this.photoCut, item: this.photoItem }].slice(-12);
+    if (this.photoState) this.photoPast = [...this.photoPast, { state: this.photoState, cut: this.photoCut, item: this.photoItem, sides: this.sides }].slice(-12);
     this.photoState = state;
     this.showVersion();
   }
@@ -525,18 +643,21 @@ export class AIPanel {
     $('photo-actions').hidden = false;
     this.photoAdded = false;
   }
-  async makePhoto(seed, { cut = this.photoCut, item = this.photoItem, whole = this.photoFile } = {}) {
+  async makePhoto(seed, { cut = this.photoCut, item = this.photoItem, sides = this.sides } = {}) {
     const say = t => this.photoStatus(t), same = cut === this.photoCut;
-    const made = await sculptPhoto(whole, { cut, seed, name: item, onStatus: t => { this.stillMine(); say(t); } });
-    let state = made.recipe ? { recipe: made.recipe } : newState(made, made.color || SHAPES.mesh.color);
-    if (same && !made.recipe) state = freshTry(this.photoState, state);
+    if (!cut) { say('Finding the main item…'); cut = await mainItem(this.photoFile); this.stillMine(); }
+    const cuts = cut ? { front: cut } : {};
+    if (cut) for (const [n, s] of Object.entries(sides)) if (s.cut) cuts[n] = s.cut;
+    const made = await sculptPhoto(this.photoFile, { cuts, seed, onStatus: t => { this.stillMine(); say(t); } });
+    let state = newState(made, made.color || SHAPES.mesh.color);
+    if (same) state = freshTry(this.photoState, state);
     this.stillMine();
     if (!same) { this.photoItem = item; }
     this.newVersion(state);
-    this.photoCut = cut;
-    if (cut) this.showThumb(cut);
-    say(state.recipe ? "I couldn't find one clear item to sculpt, so I built this from shapes. See the preview on your build plate."
-      : `Here it is! See the preview on your build plate.${made.carved ? ' The front comes from your photo, and the back is a guess.' : ''}`);
+    this.photoCut = cut; this.sides = sides;
+    this.renderSides();
+    const guess = ['back', 'left', 'right'].filter(n => !cuts[n]).length;
+    say(`Here it is! See the preview on your build plate.${made.carved && guess ? (guess === 3 ? ' The front comes from your photo, and the rest is a guess. Add photos of the other sides to make it better!' : ' Any side without a photo is a guess.') : ''}`);
   }
   // You said something about the photo: work out what you want, then do it.
   async talkPhoto(words, step = 0) {
@@ -552,8 +673,8 @@ export class AIPanel {
     if (wish.undo) {
       const old = this.photoPast.pop();
       if (!old) { answer("There's nothing to undo yet."); return; }
-      this.photoState = old.state; this.photoCut = old.cut; this.photoItem = old.item;
-      if (old.cut) this.showThumb(old.cut);
+      this.photoState = old.state; this.photoCut = old.cut; this.photoItem = old.item; this.sides = old.sides;
+      this.renderSides();
       this.showVersion();
       answer(wish.reply);
       return;
@@ -565,22 +686,24 @@ export class AIPanel {
       if (!spot) { answer(`I can't see ${wish.item} in this photo. Try other words, or choose another photo.`); return; }
       const cut = (await mainItem(spot)) || spot;
       this.stillMine();
-      this.showThumb(cut);
+      const sides = {}; // the same thing in the photos of the other sides
+      for (const [n, s] of Object.entries(this.sides)) {
+        const there = await findInPhoto(s.file, wish.item).catch(err => { console.warn(err); return null; });
+        const own = there && await mainItem(there);
+        this.stillMine();
+        if (own) sides[n] = { file: s.file, cut: own };
+      }
       if (!this.photoState && !wish.make && !wish.then) { // nothing made yet: show it first
-        this.photoCut = cut; this.photoItem = wish.item;
+        this.photoCut = cut; this.photoItem = wish.item; this.sides = sides;
+        this.renderSides();
         answer(`Found it! Is this the right part? If yes, press "Make 3D shape".`);
         return;
       }
-      try { await this.makePhoto(1234, { cut, item: wish.item }); }
-      catch (err) { if (this.photoCut) this.showThumb(this.photoCut); throw err; } // still using the old item
+      await this.makePhoto(1234, { cut, item: wish.item, sides });
     } else if (wish.again && this.photoState) {
       await this.makePhoto(Math.floor(Math.random() * 1e6));
     } else if (wish.make || (!this.photoState && (wish.then || wish.again))) {
       await this.makePhoto(1234);
-    } else if (this.photoState?.recipe) {
-      if (!wish.change && !wish.color && !wish.size && !wish.turn && !wish.parts) { answer(wish.reply); return; }
-      await this.resculpt(words);
-      return;
     } else if (this.photoState && (wish.color || wish.size || wish.turn || wish.parts)) {
       const copy = this.photoAdded;
       this.newVersion(applyChange(this.photoState, wish));
@@ -592,22 +715,8 @@ export class AIPanel {
     if (wish.then && step === 0) await this.talkPhoto(wish.then, 1);
     else this.photoSay('ai', wish.reply);
   }
-  // Change a shape that was built from simple parts.
-  async resculpt(words) {
-    this.photoStatus('Changing it… This can take a minute.');
-    const recipe = await askForModel([
-      { role: 'user', text: 'Build the main item in my photo.' },
-      { role: 'model', text: JSON.stringify(this.photoState.recipe) },
-      { role: 'user', text: words },
-    ]);
-    this.stillMine();
-    if (!recipe.parts.length) throw new AIError('other', 'The AI helper got mixed up. Try saying it a different way.');
-    this.newVersion({ recipe });
-    this.photoStatus('');
-    this.photoSay('ai', recipe.reply);
-  }
   showPhotoPreview() {
-    const name = this.photoItem || this.photoState.recipe?.name || (this.photoFile?.name || 'Photo').replace(/\.[^.]+$/, '');
+    const name = this.photoItem || (this.photoFile?.name || 'Photo').replace(/\.[^.]+$/, '');
     this.showPreview(stateToObjects(this.photoState, name, (data, n) => this.photoObject(data, n)), 'photo');
   }
   // The microphone button: your words are typed for you. You check them and press Send.

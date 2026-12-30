@@ -78,7 +78,7 @@ function mainBlob(mask, middle = true) {
     }
     if (!best || blob.score > best.score) best = blob;
   }
-  if (!best || best.area < N * N * 0.006) return null;
+  if (!best || best.area < N * N * 0.0015) return null;
   // soft edge: also keep half-sure spots that touch this item (but never another item)
   const soft = new Float32Array(N * N);
   for (let i = 0; i < N * N; i++) {
@@ -100,6 +100,7 @@ export async function cutOutMain(file) {
   let view = { x: 0, y: 0, w: W, h: H };
   let blob = mainBlob(await look(img, 0, 0, W, H));
   if (!blob) return null;
+  const clipped = blob.x0 < 2 || blob.y0 < 2 || blob.x1 > N - 3 || blob.y1 > N - 3; // part of it is outside the photo
   // Look again, closer up, for cleaner edges.
   const pad = 0.12 * Math.max((blob.x1 - blob.x0) * W / N, (blob.y1 - blob.y0) * H / N) + 4;
   const x0 = Math.max(0, blob.x0 * W / N - pad), y0 = Math.max(0, blob.y0 * H / N - pad);
@@ -124,5 +125,6 @@ export async function cutOutMain(file) {
   g.globalCompositeOperation = 'source-in';
   g.drawImage(img, -cut.x * s, -cut.y * s, W * s, H * s);
   img.close?.();
-  return new Promise(done => c.toBlob(done, 'image/png'));
+  const cutOut = await new Promise(done => c.toBlob(done, 'image/png'));
+  return Object.assign(cutOut, { clipped });
 }
